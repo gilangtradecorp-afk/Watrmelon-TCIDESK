@@ -18,6 +18,8 @@ def users():
         if f.get("id"):
             u = db.session.get(User, int(f["id"])) or abort(404)
             u.active = "active" in f
+            u.email = f.get("email", "").strip()[:120] or None
+            u.phone = f.get("phone", "").strip()[:30] or u.phone
             if f.get("password"):
                 if len(f["password"]) < 8:
                     flash("Password minimal 8 karakter.", "bad")
@@ -39,7 +41,8 @@ def users():
                 return redirect(url_for("admin.users"))
             u = User(username=username, name=f["name"].strip(), role=role, code=code if role in ("sales", "rm") else None,
                      region=f.get("region") if role in ("sales", "rm") else None,
-                     team=f.get("team") if role == "support" else None, phone=f.get("phone", "").strip())
+                     team=f.get("team") if role == "support" else None, phone=f.get("phone", "").strip(),
+                     email=f.get("email", "").strip()[:120] or None)
             u.set_password(f["password"])
             db.session.add(u)
             flash(f"{u.name} ditambahkan.", "ok")

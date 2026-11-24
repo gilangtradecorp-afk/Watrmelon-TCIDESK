@@ -7,7 +7,7 @@
 <div class="card"><h2>Penawaran terakhir per enquiry <small>{{ rows|length }}</small></h2>
 {% if rows %}<div class="scroll"><table><tr><th>Nomor</th><th>Pelanggan</th><th>Rev</th><th>Total</th><th>Status</th><th>Tahap</th><th></th></tr>
 {% for e in rows %}{% set q = e.quote %}<tr class="click" data-href="{{ url_for('enquiries.detail', eid=e.id) }}"><td class="mono">{{ e.enq_no }}</td><td>{{ e.customer.company }}</td><td>{{ q.rev }} · {{ q.tpl }}</td><td class="mono">{{ q.total|rps }}</td>
-<td><span class="pill {{ 'warn' if q.status == 'waiting' else 'mute' if q.status == 'rejected' else 'ok' }}">{{ {'waiting':'Menunggu RM','sent':'Terkirim','rejected':'Ditolak RM'}[q.status] }}</span></td><td>{{ stage(e) }}</td><td><a class="b g s" href="{{ url_for('sales.pdf', qid=q.id) }}">PDF</a></td></tr>{% endfor %}
+<td><span class="pill {{ 'warn' if q.status == 'waiting' else 'mute' if q.status == 'rejected' else 'ok' }}">{{ {'waiting':'Menunggu RM','sent':'Terkirim','rejected':'Ditolak RM'}[q.status] }}</span></td><td>{{ stage(e) }}</td><td><a class="b g s" href="{{ url_for('sales.document', qid=q.id) }}">Dokumen</a></td></tr>{% endfor %}
 </table></div>{% else %}<p class="note">Belum ada penawaran.</p>{% endif %}
 </div>
 {% endblock %}

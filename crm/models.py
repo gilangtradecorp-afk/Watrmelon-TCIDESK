@@ -20,6 +20,7 @@ class User(UserMixin, db.Model):
     region = db.Column(db.String(4))                     # SBY / BPN / JKT
     team = db.Column(db.String(20))                      # untuk tim support
     phone = db.Column(db.String(30))
+    email = db.Column(db.String(120))                    # dicetak di tanda tangan penawaran
     password_hash = db.Column(db.String(255), nullable=False)
     active = db.Column(db.Boolean, default=True, nullable=False)
 
@@ -199,6 +200,20 @@ class Quote(db.Model):
     created_at = db.Column(db.DateTime)
     created_by = db.Column(db.String(80))
     approved_by = db.Column(db.String(80))
+    layout = db.Column(db.String(2))                      # layout dokumen Quotation Studio, "1".."7"
+    doc = db.Column(db.JSON)                              # teks dokumen yang diisi sales (attn, subject, intro, ...)
+
+
+class QuoteTerms(db.Model):
+    """Syarat & ketentuan standar per region, template dan bahasa; diisi RM, dicetak apa adanya."""
+    __table_args__ = (db.UniqueConstraint("region", "tpl", "lang"),)
+    id = db.Column(db.Integer, primary_key=True)
+    region = db.Column(db.String(4), nullable=False)
+    tpl = db.Column(db.String(10), nullable=False)        # Sale / Rental
+    lang = db.Column(db.String(2), nullable=False)        # id / en
+    terms = db.Column(db.Text, nullable=False, default="")
+    updated_at = db.Column(db.DateTime)
+    updated_by = db.Column(db.String(80))
 
 
 # ---------------------------------------------------------------- chat tim
@@ -245,4 +260,4 @@ class SlaAlert(db.Model):
 
 
 __all__ = ["User", "Holiday", "Counter", "Customer", "Enquiry", "Activity", "Request", "CatalogItem",
-           "PriceChange", "Quote", "Channel", "Message", "ReadMark", "Notification", "SlaAlert", "REGIONS"]
+           "PriceChange", "Quote", "QuoteTerms", "Channel", "Message", "ReadMark", "Notification", "SlaAlert", "REGIONS"]

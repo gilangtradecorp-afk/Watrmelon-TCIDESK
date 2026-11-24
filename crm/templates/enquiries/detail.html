@@ -148,7 +148,7 @@
   {% if e.quotes %}<div class="scroll"><table><tr><th>Rev</th><th>Template</th><th>Total</th><th>Status</th><th></th></tr>
   {% for q in e.quotes %}<tr><td>{{ q.rev }}</td><td>{{ q.tpl }}</td><td class="mono">{{ q.total|rp }}</td>
    <td><span class="pill {{ 'warn' if q.status == 'waiting' else 'mute' if q.status == 'rejected' else 'ok' }}">{{ {'waiting':'Menunggu RM','sent':'Terkirim','rejected':'Ditolak RM'}[q.status] }}</span>{% if q.discount_pct %} <span class="note">diskon {{ q.discount_pct|round(1) }}%</span>{% endif %}</td>
-   <td class="acts"><a class="b g s" href="{{ url_for('sales.pdf', qid=q.id) }}">PDF</a>{% if q.status == 'sent' %}<button type="button" class="b g s" data-copy="{{ wa_text(e, q) }}">Salin pesan WA</button>{% endif %}</td></tr>{% endfor %}
+   <td class="acts"><a class="b g s" href="{{ url_for('sales.document', qid=q.id) }}">{{ 'Cetak dokumen' if q.status == 'sent' else 'Lihat draft' }}</a>{% if q.status == 'sent' %}<button type="button" class="b g s" data-copy="{{ wa_text(e, q) }}">Salin pesan WA</button>{% endif %}</td></tr>{% endfor %}
   </table></div>{% else %}<p class="note">Belum ada penawaran.</p>{% endif %}
  </div>
 </div>

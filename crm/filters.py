@@ -81,12 +81,12 @@ def register(app):
                       ("sales.quotes", "Penawaran"), ("sales.orders", "Order (PO)"), ("dash.workload", "Beban kerja"), ("sales.catalog", "Daftar harga")],
             "rm": [("dash.region", "Kontrol region"), ("enquiries.index", "Enquiry"), ("hub.board", "Hand-off Hub"),
                    ("sales.quotes", "Penawaran"), ("sales.orders", "Order (PO)"), ("dash.workload", "Beban kerja"),
-                   ("sales.catalog", "Daftar harga"), ("dash.desk", "Meja saya")],
+                   ("sales.catalog", "Daftar harga"), ("sales.terms", "Syarat penawaran"), ("dash.desk", "Meja saya")],
             "mgmt": [("dash.mgmt", "Semua region"), ("enquiries.index", "Enquiry"), ("sales.orders", "Order (PO)"), ("hub.board", "Hand-off Hub"),
                      ("dash.workload", "Beban kerja"), ("sales.catalog", "Daftar harga")],
             "support": [("hub.board", "Antrean tim"), ("enquiries.index", "Enquiry terkait"), ("sales.catalog", "Daftar harga")],
             "admin": [("dash.mgmt", "Semua region"), ("enquiries.index", "Enquiry"), ("sales.orders", "Order (PO)"), ("hub.board", "Hand-off Hub"),
-                      ("dash.workload", "Beban kerja"), ("sales.catalog", "Daftar harga"), ("admin.users", "Pengguna"),
+                      ("dash.workload", "Beban kerja"), ("sales.catalog", "Daftar harga"), ("sales.terms", "Syarat penawaran"), ("admin.users", "Pengguna"),
                       ("admin.holidays", "Hari libur")],
         }[r]
         bell = Notification.query.filter_by(user_id=current_user.id, read=False).count()
