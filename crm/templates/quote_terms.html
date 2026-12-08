@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% from "_m.html" import csrf %}
+{% block main %}
+<div class="top"><div><h1>Syarat penawaran · {{ region }}</h1>
+<div class="sub">Syarat &amp; ketentuan standar yang dicetak di dokumen penawaran region ini. Sales tidak bisa mengubahnya. Satu baris = satu poin. Kosongkan untuk memakai teks bawaan layout.</div></div>
+{% if current_user.role == 'admin' %}<form method="get" class="row"><label for="rg" class="note">Region</label><select id="rg" name="region" onchange="this.form.submit()">{% for r in regions %}<option {{ 'selected' if r == region }}>{{ r }}</option>{% endfor %}</select></form>{% endif %}
+</div>
+<form method="post" class="card" style="display:flex;flex-direction:column;gap:12px">{{ csrf() }}<input type="hidden" name="region" value="{{ region }}">
+ <div class="form2">
+ {% for tpl, tl in [('Sale', 'Penjualan'), ('Rental', 'Sewa')] %}{% for lang, ll in [('id', 'Bahasa Indonesia'), ('en', 'English')] %}{% set t = rows.get((tpl, lang)) %}
+  <div class="fr"><label for="{{ tpl }}_{{ lang }}">{{ tl }} · {{ ll }}{% if t and t.updated_by %} <span class="note">· {{ t.updated_at|dt }} {{ t.updated_by }}</span>{% endif %}</label>
+   <textarea id="{{ tpl }}_{{ lang }}" name="{{ tpl }}_{{ lang }}" rows="8" maxlength="4000">{{ t.terms if t else '' }}</textarea></div>
+ {% endfor %}{% endfor %}
+ </div>
+ <p class="note" style="margin:0">Layout Bahasa (Excel style, Surat penawaran, BOQ) memakai teks Bahasa Indonesia; layout English (Offering letter, Memo, Spec, Commercial offer) memakai teks English. Termin pembayaran dan periode sewa diambil dari penawaran itu sendiri.</p>
+ <div class="row"><button class="b">Simpan</button></div>
+</form>
+{% endblock %}

@@ -22,6 +22,13 @@ A sales CRM for PT Tradecorp Indonesia (containers, modular buildings, container
 8. Sales scope ends at delivery plus signed BAST; Finance invoices.
 9. Alerts: the app's own team chat (region, team, per-enquiry and direct channels, @mentions, attachments) plus in-app notifications, instead of Slack. SLA reminders are posted by a background check every 5 minutes, once per event. Duplicate window 60 days (email, phone, company).
 10. Login: app accounts, not Microsoft. Hosting: G's own PC, GitHub repo and Tailscale account.
+11. Quotation documents (24 Nov 2026, design in `docs/quotation-studio-design.md`): the CRM owns all numbers; Quotation Studio only prints them on the TCI letterhead.
+    - D1: BOQ layouts (6, 7) are for Estimators only.
+    - D2: default layout is Surat penawaran – Bahasa (3); Sale may use 1–5, Rental 1–3.
+    - D3: the studio replaces the old ReportLab PDF.
+    - D4: users have an email field; the signature is the enquiry's seller (name, title, mobile, email).
+    - D5: terms & conditions are set by the RM per region, template and language; sellers edit only attention, subject, address, opening paragraph and spec.
+    - D6: the printed quotation number is `{enq_no}-rev{rev}`; no separate counter.
 
 Still to confirm with G: estimator capacity per day (app uses 8), what Depo and Branch requests cover, "Tracking" was read as "Trucking".
 

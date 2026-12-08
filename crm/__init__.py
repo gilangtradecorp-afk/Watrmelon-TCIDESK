@@ -49,4 +49,30 @@ def create_app(overrides=None):
 
     with app.app_context():
         db.create_all()
+        add_missing_columns(app)
     return app
+
+
+# Kolom yang ditambahkan setelah database dipakai. create_all() membuat tabel baru, tapi tidak menambah kolom.
+# shortcut: hanya menambah kolom nullable, tidak mengubah/menghapus; ganti dengan Alembic sebelum ada perubahan skema lain.
+NEW_COLUMNS = {"quote": {"layout": "VARCHAR(2)", "doc": "JSON"}, "user": {"email": "VARCHAR(120)"}}
+
+
+def add_missing_columns(app):
+    from sqlalchemy import inspect, text
+    insp = inspect(db.engine)
+    todo = [(t, c, typ) for t, cols in NEW_COLUMNS.items() if insp.has_table(t)
+            for c, typ in cols.items() if c not in {x["name"] for x in insp.get_columns(t)}]
+    if not todo:
+        return
+    uri = app.config["SQLALCHEMY_DATABASE_URI"]
+    if uri.startswith("sqlite:///") and os.path.exists(uri[10:]):
+        import shutil
+        from datetime import datetime
+        backup = f"{uri[10:]}.backup-{datetime.now():%Y%m%d-%H%M%S}"
+        shutil.copy2(uri[10:], backup)
+        app.logger.warning("Database dicadangkan ke %s sebelum menambah kolom.", backup)
+    with db.engine.begin() as conn:
+        for t, c, typ in todo:
+            conn.execute(text(f'ALTER TABLE "{t}" ADD COLUMN {c} {typ}'))
+            app.logger.warning("Kolom %s.%s ditambahkan.", t, c)

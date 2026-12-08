@@ -51,7 +51,7 @@
   {% for q in quotes_waiting %}<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>Diskon penawaran {{ q.discount_pct|round(1) }}%</b> · <a class="mono" href="{{ url_for('enquiries.detail', eid=q.enquiry_id) }}">{{ q.enquiry.enq_no }}</a> rev.{{ q.rev }}<br><span class="note">{{ q.enquiry.customer.company }} · total {{ q.total|rp }} · oleh {{ q.created_by }}</span>
    <div class="row" style="margin-top:4px">
     <form class="inline" method="post" action="{{ url_for('sales.approve', qid=q.id) }}">{{ csrf() }}<button class="b s">Setujui</button></form>
-    <a class="b g s" href="{{ url_for('sales.pdf', qid=q.id) }}">Lihat PDF</a>
+    <a class="b g s" href="{{ url_for('sales.document', qid=q.id) }}">Lihat dokumen</a>
     <form class="inline" method="post" action="{{ url_for('sales.reject', qid=q.id) }}">{{ csrf() }}<button class="b g s">Tolak</button></form></div></div>{% endfor %}
   {% if not (urgent or po_wait or quotes_waiting or dup_reviews) %}<p class="note">Tidak ada yang perlu disetujui.</p>{% endif %}
  </div>

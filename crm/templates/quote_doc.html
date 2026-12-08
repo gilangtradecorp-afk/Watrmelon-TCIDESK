@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>{{ e.enq_no }} rev.{{ q.rev }} · Dokumen penawaran</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='quote-studio.css') }}">
+</head>
+<body>
+<div id="app">
+<form id="form" onsubmit="return false">
+  <div class="bar">
+    <label>Quotation model
+      <select data-k="model">
+        <option value="1">1 · Quotation form (Excel style)</option>
+        <option value="2">2 · Offering letter – English</option>
+        <option value="3">3 · Surat penawaran – Bahasa</option>
+        <option value="4">4 · Quotation memo – English</option>
+        <option value="5">5 · Spec &amp; quotation (modified container)</option>
+        <option value="6">6 · Project BOQ / rekapitulasi</option>
+        <option value="7">7 · Project commercial offer + BOQ</option>
+      </select>
+    </label>
+    <button type="button" class="pri" onclick="window.print()">Save as PDF</button>
+    {% if crm.can_save %}<button type="button" id="savebtn" onclick="saveCRM()">Simpan ke CRM</button>{% endif %}
+  </div>
+  <div class="crmbar"><a href="{{ crm.back_url }}">&larr; {{ e.enq_no }}</a><span>Rev.{{ q.rev }} · {{ q.tpl }}</span><span id="savest"></span></div>
+  <p class="hint">The right side is the finished page. "Save as PDF" opens the print dialog – choose <b>Save as PDF</b>, A4. Prices, discount, PPN, payment and terms come from the CRM and are locked here: change prices with a new revision, terms on the RM's "Syarat penawaran" page.</p>
+
+  <h2>Customer</h2>
+  <label>Company<input data-k="company"></label>
+  <label>Address<textarea data-k="address" rows="2"></textarea></label>
+  <div class="g2">
+    <label>Attention<input data-k="attn"></label>
+    <label>Customer email<input data-k="email"></label>
+    <label>Customer phone / mobile<input data-k="phone"></label>
+    <label data-m="1">Customer ID<input data-k="customerId"></label>
+  </div>
+
+  <h2>Quotation</h2>
+  <div class="g3">
+    <label>Date<input type="date" data-k="date"></label>
+    <label>Valid (days)<input type="number" min="1" data-k="validDays"></label>
+    <label>Quotation no. / Reff<input data-k="ref"></label>
+  </div>
+  <label>Subject (Hal / Re)<input data-k="subject"></label>
+  <label data-m="6 7">Project name<input data-k="project"></label>
+  <div class="g3" data-m="1">
+    <label>Incoterms<input data-k="incoterms"></label>
+    <label>Ship via<input data-k="shipVia"></label>
+    <label>T.O.P<input data-k="top"></label>
+  </div>
+  <label data-m="1">Comments / special instructions<input data-k="comments"></label>
+  <label data-m="2 3 4 5 7">Opening paragraph<textarea data-t="intro" rows="3"></textarea></label>
+
+  <h2>Items</h2>
+  <p class="hint" data-m="6 7">Rows with the same Section are grouped and sub-totalled.</p>
+  <table id="items"></table>
+  <button type="button" onclick="addItem()">+ Add item</button>
+  <div class="g3">
+    <label>VAT rate %<input type="number" min="0" step="0.5" data-k="taxRate"></label>
+    <label data-m="1">Other charges (IDR)<input type="number" data-k="other"></label>
+  </div>
+
+  <h2>Terms</h2>
+  <label data-m="3 4 5 7">Terms of payment<textarea data-t="payment" rows="2"></textarea></label>
+  <label>Terms &amp; conditions / notes (one per line)<textarea data-t="terms" rows="6"></textarea></label>
+  <label data-m="5">Technical specification (printed on a new page; one item per line, a line ending with ":" is a heading)<textarea data-t="spec" rows="10"></textarea></label>
+
+  <h2>Signed by</h2>
+  <div class="g2">
+    <label>Name<input data-k="sName"></label>
+    <label>Title<input data-k="sTitle"></label>
+    <label>Mobile<input data-k="sMobile"></label>
+    <label>Email<input data-k="sEmail"></label>
+  </div>
+</form>
+<div id="pane">
+  <div id="tools">
+    <label>Zoom <select id="zoom" aria-label="Preview zoom"><option value="fit">Fit width</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option></select></label>
+    <span id="pinfo"></span><span id="warn" role="status"></span>
+  </div>
+  <div id="sheets"></div>
+  <img id="bg" hidden alt="" src="{{ url_for('static', filename='letterhead-tci.png') }}">
+</div>
+</div>
+
+<script type="application/json" id="crm-quote">{{ {'state': state, 'crm': crm}|tojson }}</script>
+<script src="{{ url_for('static', filename='quote-studio.js') }}"></script>
+</body>
+</html>

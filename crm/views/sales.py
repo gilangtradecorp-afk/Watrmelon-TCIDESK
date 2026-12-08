@@ -7,9 +7,9 @@ from flask import Blueprint, abort, current_app, flash, redirect, render_templat
 from flask_login import current_user, login_required
 
 from .. import db
-from ..models import Activity, CatalogItem, Enquiry, PriceChange, Quote, Request
-from ..rules import PO_CHECK, WON_STAGES, to_local
-from ..services import (can_see, enquiry_query, is_rm_of, log, notify, now, post, region_channel, request_query,
+from ..models import Activity, CatalogItem, Enquiry, PriceChange, Quote, QuoteTerms, Request
+from ..rules import PO_CHECK, REGIONS, WON_STAGES, to_local
+from ..services import (can_edit, can_see, enquiry_query, is_rm_of, log, notify, now, post, region_channel, request_query,
                         rms_of, seller_user, sla, team_channel, team_users, touch)
 from .enquiries import get_enquiry
 
@@ -158,52 +158,142 @@ def reject(qid):
 @bp.route("/penawaran/<int:qid>.pdf")
 @login_required
 def pdf(qid):
+    """Link lama: PDF polos diganti dokumen Quotation Studio (keputusan D3)."""
+    return redirect(url_for("sales.document", qid=qid))
+
+
+# ---------------------------------------------------------------- dokumen penawaran (Quotation Studio)
+LAYOUTS = {"1": "Quotation form (Excel style)", "2": "Offering letter – English", "3": "Surat penawaran – Bahasa",
+           "4": "Quotation memo – English", "5": "Spec & quotation", "6": "Project BOQ / rekapitulasi",
+           "7": "Commercial offer + BOQ"}
+LAYOUT_LANG = {"1": "id", "2": "en", "3": "id", "4": "en", "5": "en", "6": "id", "7": "en"}
+TPL_LAYOUTS = {"Sale": ("1", "2", "3", "4", "5"), "Rental": ("1", "2", "3")}
+BOQ_LAYOUTS = ("6", "7")
+DEFAULT_LAYOUT = "3"
+DOC_FIELDS = {"attn": 120, "subject": 200, "address": 300, "customerId": 40, "project": 200, "incoterms": 40,
+              "shipVia": 60, "comments": 200, "intro": 2000, "spec": 6000}
+
+
+def is_estimator(u):
+    return u.role == "support" and u.team == "Estimator"
+
+
+def layouts_for(u, q):
+    """Layout yang boleh dipilih user ini untuk penawaran ini. BOQ hanya untuk Estimator (keputusan D1)."""
+    out = list(TPL_LAYOUTS.get(q.tpl, ("3",)))
+    if is_estimator(u) or u.role == "admin":
+        out += BOQ_LAYOUTS
+    return out
+
+
+def can_save_doc(u, e):
+    return can_edit(u, e) or (is_estimator(u) and can_see(u, e))
+
+
+def signer_of(e):
+    s = seller_user(e.seller_code) or current_user
+    title = f"Regional Head {s.region}" if s.role == "rm" else "Sales & Marketing PT Tradecorp Indonesia"
+    return {"sName": s.name, "sTitle": title, "sMobile": s.phone or "", "sEmail": s.email or ""}
+
+
+def doc_state(q, e):
+    """Data penawaran dalam bentuk yang dipakai studio. Angka dari CRM, dikunci di studio."""
+    doc = q.doc or {}
+    created = to_local(q.created_at or now(), e.tz).date()
+    after = round(q.subtotal * (1 - q.discount_pct / 100))
+    rental = q.tpl == "Rental"
+    rp = lambda n: "Rp " + f"{round(n or 0):,}".replace(",", ".")
+    extra = {"id": [], "en": []}
+    if rental:
+        extra["id"].append(f"Periode sewa {q.rental_months or '-'} bulan, deposit {rp(q.deposit)}. "
+                           "Unit dikembalikan dalam kondisi baik; kerusakan ditagihkan.")
+        extra["en"].append(f"Rental period {q.rental_months or '-'} months, deposit {rp(q.deposit)}. "
+                           "Units are returned in good condition; damage is charged.")
+    pay = {"id": q.payment_terms or "", "en": q.payment_terms or ""}
+    if q.delivery_days:
+        pay["id"] += f". Pengiriman {q.delivery_days} hari kerja setelah DP diterima."
+        pay["en"] += f". Delivery {q.delivery_days} working days after down payment."
+    terms = {t.lang: t.terms for t in QuoteTerms.query.filter_by(region=e.region, tpl=q.tpl).all() if t.terms.strip()}
+    sections = doc.get("sections") or []
+    state = {
+        "model": q.layout or DEFAULT_LAYOUT,
+        "company": e.customer.company, "address": doc.get("address", e.location or ""),
+        "attn": doc.get("attn", e.customer.contact or ""), "email": e.customer.email or "", "phone": e.customer.phone or "",
+        "customerId": doc.get("customerId", ""), "project": doc.get("project", ""),
+        "date": created.isoformat(), "validDays": (q.valid_until - created).days if q.valid_until else 14,
+        "ref": f"{e.enq_no}-rev{q.rev}",
+        "subject": doc.get("subject", f"Penawaran {'Penjualan' if q.tpl == 'Sale' else 'Sewa'} {e.product or ''}".strip()),
+        "incoterms": doc.get("incoterms", "EXW"), "shipVia": doc.get("shipVia", ""), "top": q.payment_terms or "",
+        "comments": doc.get("comments", "Purchase" if q.tpl == "Sale" else "Rental"),
+        "taxRate": q.ppn_pct, "other": 0,
+        "items": [{"section": sections[i] if i < len(sections) else "", "desc": l["item"], "qty": l["qty"],
+                   "unit": l.get("unit") or "unit", "price": l["price"], "note": ""} for i, l in enumerate(q.lines or [])],
+        **signer_of(e),
+    }
+    crm = {"enq_no": e.enq_no, "rev": q.rev, "tpl": q.tpl, "status": q.status,
+           "subtotal": q.subtotal, "discount_pct": q.discount_pct, "disc": q.subtotal - after, "after": after,
+           "tax": q.total - after, "total": q.total,
+           "intro": doc.get("intro"), "spec": doc.get("spec"), "payment": pay, "terms": terms, "extra": extra,
+           "lang": LAYOUT_LANG, "layouts": layouts_for(current_user, q), "boq": list(BOQ_LAYOUTS),
+           "can_save": can_save_doc(current_user, e), "save_url": url_for("sales.document", qid=q.id),
+           "back_url": url_for("enquiries.detail", eid=e.id)}
+    return state, crm
+
+
+@bp.route("/penawaran/<int:qid>/dokumen", methods=["GET", "POST"])
+@login_required
+def document(qid):
     q = db.session.get(Quote, qid) or abort(404)
     e = q.enquiry
     if not can_see(current_user, e):
         abort(403)
-    from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4
-    from reportlab.lib.styles import getSampleStyleSheet
-    from reportlab.lib.units import mm
-    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    if request.method == "POST":
+        if not can_save_doc(current_user, e):
+            abort(403)
+        data = request.get_json(silent=True) or {}
+        layout = str(data.get("layout", ""))
+        if layout not in layouts_for(current_user, q):
+            return {"ok": False, "error": "Layout ini tidak boleh dipakai untuk penawaran ini."}, 400
+        raw = data.get("doc") if isinstance(data.get("doc"), dict) else {}
+        doc = {k: str(raw[k])[:n] for k, n in DOC_FIELDS.items() if isinstance(raw.get(k), str)}
+        if layout in BOQ_LAYOUTS and isinstance(raw.get("sections"), list):
+            doc["sections"] = [str(s)[:80] for s in raw["sections"][:len(q.lines or [])]]
+        elif (q.doc or {}).get("sections"):
+            doc["sections"] = q.doc["sections"]   # bagian BOQ dari Estimator tidak hilang saat sales menyimpan
+        q.layout, q.doc = layout, doc
+        log(f"Dokumen penawaran rev.{q.rev} disimpan (layout: {LAYOUTS[layout]}).", current_user.name, e)
+        db.session.commit()
+        return {"ok": True}
+    state, crm = doc_state(q, e)
+    return render_template("quote_doc.html", state=state, crm=crm, e=e, q=q)
 
-    rp = lambda n: "Rp " + f"{round(n):,}".replace(",", ".")
-    buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm)
-    ss = getSampleStyleSheet()
-    flow = [Paragraph("<b>PT TRADECORP</b>", ss["Title"]),
-            Paragraph(f"Penawaran {'Penjualan' if q.tpl == 'Sale' else 'Sewa'} · {e.enq_no} · Rev.{q.rev}", ss["Heading3"]),
-            Spacer(1, 4 * mm),
-            Paragraph(f"Kepada: <b>{e.customer.company}</b><br/>{e.customer.contact or ''}<br/>{e.location or ''}", ss["Normal"]),
-            Spacer(1, 4 * mm)]
-    data = [["No", "Item", "Jml", "Harga satuan", "Jumlah"]]
-    for i, l in enumerate(q.lines, 1):
-        data.append([i, Paragraph(f"{l['item']}<br/><font size=8>{l.get('unit') or ''}</font>", ss["Normal"]),
-                     l["qty"], rp(l["price"]), rp(l["qty"] * l["price"])])
-    after = round(q.subtotal * (1 - q.discount_pct / 100))
-    data += [["", "Subtotal", "", "", rp(q.subtotal)]]
-    if q.discount_pct:
-        data += [["", f"Diskon {q.discount_pct:g}%", "", "", "- " + rp(q.subtotal - after)]]
-    data += [["", f"PPN {q.ppn_pct:g}%", "", "", rp(q.total - after)], ["", "TOTAL", "", "", rp(q.total)]]
-    t = Table(data, colWidths=[10 * mm, 85 * mm, 14 * mm, 32 * mm, 33 * mm])
-    t.setStyle(TableStyle([("GRID", (0, 0), (-1, len(q.lines)), 0.4, colors.grey),
-                           ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f4c81")),
-                           ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("ALIGN", (2, 0), (-1, -1), "RIGHT"),
-                           ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
-    flow += [t, Spacer(1, 5 * mm)]
-    terms = [f"Berlaku sampai {q.valid_until:%d-%m-%Y}." if q.valid_until else "",
-             f"Pembayaran: {q.payment_terms}." if q.payment_terms else "",
-             f"Pengiriman: {q.delivery_days} hari kerja setelah DP diterima." if q.delivery_days else ""]
-    if q.tpl == "Rental":
-        terms.append(f"Periode sewa: {q.rental_months or '-'} bulan. Deposit: {rp(q.deposit or 0)}. "
-                     "Unit dikembalikan dalam kondisi baik; kerusakan ditagihkan.")
-    flow.append(Paragraph("<br/>".join(x for x in terms if x), ss["Normal"]))
-    flow.append(Spacer(1, 10 * mm))
-    flow.append(Paragraph(f"Hormat kami,<br/><br/><br/>{q.created_by}", ss["Normal"]))
-    doc.build(flow)
-    buf.seek(0)
-    return send_file(buf, mimetype="application/pdf", download_name=f"{e.enq_no}-rev{q.rev}.pdf")
+
+# ---------------------------------------------------------------- syarat & ketentuan standar (RM)
+@bp.route("/syarat-penawaran", methods=["GET", "POST"])
+@login_required
+def terms():
+    if current_user.role not in ("rm", "admin"):
+        abort(403)
+    region = current_user.region if current_user.role == "rm" else request.values.get("region", "SBY")
+    if region not in REGIONS:
+        abort(404)
+    if request.method == "POST":
+        for tpl in ("Sale", "Rental"):
+            for lang in ("id", "en"):
+                text = request.form.get(f"{tpl}_{lang}", "").strip()[:4000]
+                t = QuoteTerms.query.filter_by(region=region, tpl=tpl, lang=lang).first()
+                if t is None:
+                    if not text:
+                        continue
+                    t = QuoteTerms(region=region, tpl=tpl, lang=lang)
+                    db.session.add(t)
+                if t.terms != text:
+                    t.terms, t.updated_at, t.updated_by = text, now(), current_user.name
+        db.session.commit()
+        flash(f"Syarat penawaran region {region} disimpan.", "ok")
+        return redirect(url_for("sales.terms", region=region))
+    rows = {(t.tpl, t.lang): t for t in QuoteTerms.query.filter_by(region=region).all()}
+    return render_template("quote_terms.html", region=region, rows=rows, regions=REGIONS)
 
 
 # ---------------------------------------------------------------- order (PO)

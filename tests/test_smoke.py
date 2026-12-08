@@ -39,11 +39,11 @@ PAGES = {
     "adi": ["/meja", "/enquiry/", "/enquiry/?status=all", "/hub/", "/penawaran", "/beban-kerja", "/beban-kerja?p=today",
             "/daftar-harga", "/chat/", "/notifikasi", "/enquiry/baru", "/order"],
     "gil": ["/region", "/meja", "/enquiry/", "/hub/", "/penawaran", "/beban-kerja", "/beban-kerja?p=today&s=ADI",
-            "/daftar-harga", "/chat/", "/admin/hari-libur", "/order", "/ekspor.xlsx"],
+            "/daftar-harga", "/chat/", "/admin/hari-libur", "/order", "/ekspor.xlsx", "/syarat-penawaran"],
     "direktur": ["/manajemen", "/enquiry/", "/hub/", "/beban-kerja", "/daftar-harga", "/chat/", "/enquiry/?region=BPN",
                  "/order", "/ekspor.xlsx"],
     "drafter": ["/hub/", "/enquiry/", "/daftar-harga", "/chat/"],
-    "admin": ["/manajemen", "/admin/pengguna", "/admin/hari-libur", "/region", "/chat/"],
+    "admin": ["/manajemen", "/admin/pengguna", "/admin/hari-libur", "/region", "/chat/", "/syarat-penawaran?region=BPN"],
 }
 
 
@@ -61,6 +61,21 @@ def test_all_pages(app):
             assert r.status_code in (200, 403), (user, eid)
         r = c.get("/")
         assert r.status_code == 302
+
+
+def test_nav_groups(app):
+    c = app.test_client()
+    login(c, "gil")
+    html = c.get("/region").get_data(as_text=True)
+    for s in ('aria-label="Pengaturan"', "Hari libur", 'data-lang="en"', "data-theme-toggle", 'id="gsearch"'):
+        assert s in html, s
+    with app.app_context():
+        eid = Enquiry.query.filter_by(region="SBY").first().id
+    html = c.get(f"/enquiry/{eid}").get_data(as_text=True)
+    assert '<a href="/enquiry/" class="on"' in html  # detail menandai menu Enquiry + breadcrumb
+    login(c, "drafter")
+    html = c.get("/hub/").get_data(as_text=True)
+    assert 'aria-label="Pengaturan"' not in html and "Antrean tim" in html
 
 
 def test_scope(app):
@@ -136,7 +151,10 @@ def test_flow(app):
         q = Quote.query.filter_by(enquiry_id=eid).first()
         assert q.status == "waiting"
         qid = q.id
-    assert c.get(f"/penawaran/{qid}.pdf").status_code == 200
+    r = c.get(f"/penawaran/{qid}.pdf")       # link lama diarahkan ke dokumen studio
+    assert r.status_code == 302 and r.headers["Location"].endswith(f"/penawaran/{qid}/dokumen")
+    r = c.get(f"/penawaran/{qid}/dokumen")
+    assert r.status_code == 200 and b'"status": "waiting"' in r.data
     # RM menyetujui
     login(c, "gil")
     assert c.post(f"/hub/{rid}/setujui").status_code == 302
@@ -190,3 +208,95 @@ def test_cross_region_duplicate(app):
     with app.app_context():
         e = db.session.get(Enquiry, eid)
         assert e.dup_review is None and e.status == "Not prospectable"
+
+
+def _sent_quote(app, c):
+    """Penawaran Sale terkirim (tanpa diskon) di enquiry milik ADI. Kembalikan (eid, qid)."""
+    with app.app_context():
+        from crm.models import CatalogItem
+        e = Enquiry.query.filter_by(seller_code="ADI").filter(Enquiry.status.in_(("Ongoing", "New"))).first()
+        cat = CatalogItem.query.filter_by(mode="Sale").first().id
+        eid = e.id
+    login(c, "adi")
+    c.post(f"/enquiry/{eid}/penawaran", data={"tpl": "Sale", "save": "1", "cat0": cat, "qty0": "3", "discount": "0", "ppn": "11"})
+    with app.app_context():
+        q = Quote.query.filter_by(enquiry_id=eid).order_by(Quote.id.desc()).first()
+        assert q.status == "sent"
+        return eid, q.id
+
+
+def test_quote_document(app):
+    import json
+    from crm.models import Activity, QuoteTerms
+    c = app.test_client()
+    eid, qid = _sent_quote(app, c)
+    url = f"/penawaran/{qid}/dokumen"
+    r = c.get(url)
+    assert r.status_code == 200
+    data = json.loads(re.search(rb'id="crm-quote">(.*?)</script>', r.data, re.S).group(1))
+    with app.app_context():
+        q = db.session.get(Quote, qid)
+        e = db.session.get(Enquiry, eid)
+        assert data["state"]["ref"] == f"{e.enq_no}-rev{q.rev}"            # D6
+        assert data["state"]["model"] == "3"                                # D2
+        assert data["crm"]["total"] == q.total and data["crm"]["layouts"] == ["1", "2", "3", "4", "5"]
+        assert sum(i["qty"] * i["price"] for i in data["state"]["items"]) == q.subtotal
+    # sales menyimpan layout + teks; BOQ ditolak (D1)
+    r = c.post(url, json={"layout": "2", "doc": {"attn": "Bu Rina", "intro": "Halo", "evil": "x"}})
+    assert r.status_code == 200 and r.get_json()["ok"]
+    assert c.post(url, json={"layout": "6", "doc": {}}).status_code == 400
+    with app.app_context():
+        q = db.session.get(Quote, qid)
+        assert q.layout == "2" and q.doc == {"attn": "Bu Rina", "intro": "Halo"}
+        assert Activity.query.filter(Activity.enquiry_id == eid, Activity.text.like("Dokumen penawaran%")).count() == 1
+    # syarat standar: hanya RM region sendiri (D5)
+    assert c.post("/syarat-penawaran", data={"Sale_id": "Harga franco Surabaya."}).status_code == 403
+    login(c, "gil")
+    c.post("/syarat-penawaran", data={"Sale_id": "Harga franco Surabaya.", "Sale_en": "Price franco Surabaya."})
+    login(c, "hen")
+    c.post("/syarat-penawaran", data={"Sale_id": "Ubah dari BPN"})
+    with app.app_context():
+        assert QuoteTerms.query.filter_by(region="SBY", tpl="Sale", lang="id").one().terms == "Harga franco Surabaya."
+        assert QuoteTerms.query.filter_by(region="BPN", tpl="Sale", lang="id").one().terms == "Ubah dari BPN"
+    login(c, "adi")
+    data = json.loads(re.search(rb'id="crm-quote">(.*?)</script>', c.get(url).data, re.S).group(1))
+    assert data["crm"]["terms"] == {"id": "Harga franco Surabaya.", "en": "Price franco Surabaya."}
+    assert data["crm"]["intro"] == "Halo" and data["state"]["model"] == "2"
+    # akses: seller lain 403, manajemen boleh lihat tapi tidak menyimpan
+    login(c, "and")
+    assert c.get(url).status_code == 403
+    login(c, "direktur")
+    assert c.get(url).status_code == 200
+    assert c.post(url, json={"layout": "3", "doc": {}}).status_code == 403
+    # Estimator dengan request di enquiry ini boleh layout BOQ; bagian BOQ tetap ada saat sales menyimpan lagi
+    with app.app_context():
+        from crm.services import now
+        db.session.add(Request(enquiry_id=eid, dept="Estimator", seller_code="ADI", region="SBY", title="BOQ", sent_at=now()))
+        db.session.commit()
+    login(c, "estimator")
+    assert c.post(url, json={"layout": "6", "doc": {"sections": ["MAIN OFFICE"]}}).status_code == 200
+    login(c, "adi")
+    assert c.post(url, json={"layout": "3", "doc": {"attn": "Bu Rina"}}).status_code == 200
+    with app.app_context():
+        assert db.session.get(Quote, qid).doc["sections"] == ["MAIN OFFICE"]
+    # email pengguna untuk tanda tangan (D4)
+    login(c, "admin")
+    with app.app_context():
+        from crm.models import User
+        uid = User.query.filter_by(username="adi").one().id
+    c.post("/admin/pengguna", data={"id": uid, "active": "on", "email": "adi@example.com"})
+    login(c, "adi")
+    data = json.loads(re.search(rb'id="crm-quote">(.*?)</script>', c.get(url).data, re.S).group(1))
+    assert data["state"]["sEmail"] == "adi@example.com"
+
+
+def test_add_missing_columns(app):
+    from sqlalchemy import inspect, text
+    from crm import add_missing_columns
+    with app.app_context():
+        with db.engine.begin() as conn:
+            conn.execute(text('ALTER TABLE "user" DROP COLUMN email'))
+        add_missing_columns(app)
+        assert "email" in {c["name"] for c in inspect(db.engine).get_columns("user")}
+        path = app.config["SQLALCHEMY_DATABASE_URI"][10:]
+        assert any(f.startswith(os.path.basename(path) + ".backup-") for f in os.listdir(os.path.dirname(path)))

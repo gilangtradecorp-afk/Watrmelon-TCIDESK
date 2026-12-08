@@ -1,8 +1,27 @@
+from flask import request
 from flask_login import current_user
 
 from .rules import DEFAULT_TZ, KYC, PO_CHECK, ROLES, REGIONS, fmt_hours, to_local
 
 MON = "Jan Feb Mar Apr Mei Jun Jul Agu Sep Okt Nov Des".split()
+
+# Ikon menu (path SVG garis, 24x24) per endpoint.
+NAV_ICON = {
+    "dash.region": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+    "dash.mgmt": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+    "dash.desk": "M3 7h18v12H3zM8 7V4h8v3",
+    "enquiries.index": "M5 3h10l4 4v14H5zM9 12h6M9 16h6",
+    "hub.board": "M7 7h10l-3-3M17 17H7l3 3",
+    "sales.quotes": "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
+    "sales.orders": "M3 6h18l-2 9H6zM6 6 5 3H2M9 20h.01M17 20h.01",
+    "sales.catalog": "M4 5h16v14H4zM4 10h16M10 10v9",
+    "chat.home": "M4 5h16v11H9l-5 4z",
+    "auth.notifications": "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
+    "dash.workload": "M5 20V10M12 20V4M19 20v-7",
+    "sales.terms": "M7 3h10v18H7zM10 8h4M10 12h4",
+    "admin.users": "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11h5M19.5 8.5v5",
+    "admin.holidays": "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+}
 
 
 def _tz():
@@ -76,18 +95,36 @@ def register(app):
         from .views.chat import unread_total
         from .models import Notification
         r = current_user.role
-        nav = {
-            "sales": [("dash.desk", "Meja saya"), ("enquiries.index", "Enquiry"), ("hub.board", "Request saya"),
-                      ("sales.quotes", "Penawaran"), ("sales.orders", "Order (PO)"), ("dash.workload", "Beban kerja"), ("sales.catalog", "Daftar harga")],
-            "rm": [("dash.region", "Kontrol region"), ("enquiries.index", "Enquiry"), ("hub.board", "Hand-off Hub"),
-                   ("sales.quotes", "Penawaran"), ("sales.orders", "Order (PO)"), ("dash.workload", "Beban kerja"),
-                   ("sales.catalog", "Daftar harga"), ("dash.desk", "Meja saya")],
-            "mgmt": [("dash.mgmt", "Semua region"), ("enquiries.index", "Enquiry"), ("sales.orders", "Order (PO)"), ("hub.board", "Hand-off Hub"),
-                     ("dash.workload", "Beban kerja"), ("sales.catalog", "Daftar harga")],
-            "support": [("hub.board", "Antrean tim"), ("enquiries.index", "Enquiry terkait"), ("sales.catalog", "Daftar harga")],
-            "admin": [("dash.mgmt", "Semua region"), ("enquiries.index", "Enquiry"), ("sales.orders", "Order (PO)"), ("hub.board", "Hand-off Hub"),
-                      ("dash.workload", "Beban kerja"), ("sales.catalog", "Daftar harga"), ("admin.users", "Pengguna"),
-                      ("admin.holidays", "Hari libur")],
-        }[r]
         bell = Notification.query.filter_by(user_id=current_user.id, read=False).count()
-        return {"NAV": nav, "BELL": bell, "CHAT_UNREAD": unread_total(current_user)}
+        chat = unread_total(current_user)
+        # Menu dikelompokkan supaya mudah dicari: (judul grup, [(endpoint, label, badge)]).
+        team = [("chat.home", "Chat tim", chat), ("auth.notifications", "Notifikasi", bell)]
+        work = {
+            "sales": [("dash.desk", "Meja saya"), ("enquiries.index", "Enquiry"), ("hub.board", "Request saya")],
+            "rm": [("dash.region", "Kontrol region"), ("dash.desk", "Meja saya"), ("enquiries.index", "Enquiry"), ("hub.board", "Hand-off Hub")],
+            "mgmt": [("dash.mgmt", "Semua region"), ("enquiries.index", "Enquiry"), ("hub.board", "Hand-off Hub")],
+            "support": [("hub.board", "Antrean tim"), ("enquiries.index", "Enquiry terkait")],
+            "admin": [("dash.mgmt", "Semua region"), ("enquiries.index", "Enquiry"), ("hub.board", "Hand-off Hub")],
+        }[r]
+        sell = {
+            "sales": [("sales.quotes", "Penawaran"), ("sales.orders", "Order (PO)"), ("sales.catalog", "Daftar harga")],
+            "rm": [("sales.quotes", "Penawaran"), ("sales.orders", "Order (PO)"), ("sales.catalog", "Daftar harga")],
+            "support": [("sales.catalog", "Daftar harga")],
+        }.get(r, [("sales.orders", "Order (PO)"), ("sales.catalog", "Daftar harga")])
+        if r != "support":
+            team.append(("dash.workload", "Beban kerja", 0))
+        settings = {
+            "rm": [("sales.terms", "Syarat penawaran"), ("admin.holidays", "Hari libur")],
+            "admin": [("sales.terms", "Syarat penawaran"), ("admin.users", "Pengguna"), ("admin.holidays", "Hari libur")],
+        }.get(r, [])
+        groups = [("Kerja", [(*x, 0) for x in work]), ("Penjualan", [(*x, 0) for x in sell]), ("Tim", team)]
+        if settings:
+            groups.append(("Pengaturan", [(*x, 0) for x in settings]))
+        # Item aktif: endpoint yang sama, kalau tidak ada (mis. detail enquiry) yang satu blueprint.
+        ep = request.endpoint or ""
+        items = [(g, it) for g, its in groups for it in its]
+        hit = next((x for x in items if x[1][0] == ep), None) \
+            or next((x for x in items if ep.split(".")[0] in ("enquiries", "hub", "sales", "chat")
+                     and x[1][0].split(".")[0] == ep.split(".")[0]), None)
+        return {"NAV_GROUPS": groups, "NAV_ON": hit[1][0] if hit else "", "CRUMB": (hit[0], hit[1]) if hit else None,
+                "NAV_ICON": NAV_ICON, "BELL": bell, "CHAT_UNREAD": chat}
