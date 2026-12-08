@@ -4,33 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Tradecorp CRM{% endblock %}</title>
+<script>
+// Tema dan bahasa dipasang sebelum halaman digambar, supaya tidak berkedip.
+(function () {
+  var d = document.documentElement, t = localStorage.getItem("theme"), l = localStorage.getItem("lang");
+  d.dataset.theme = t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  if (l === "en") { d.lang = "en"; d.classList.add("i18n-wait"); setTimeout(function () { d.classList.remove("i18n-wait"); }, 1500); }
+})();
+</script>
 <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body>
+{% macro toggles() %}
+<div class="seg" role="group" aria-label="Bahasa">
+ <button type="button" data-lang="id" aria-pressed="false" translate="no">ID</button><button type="button" data-lang="en" aria-pressed="false" translate="no">EN</button>
+</div>
+<button type="button" class="ib" data-theme-toggle aria-label="Ganti tema terang/gelap" title="Ganti tema terang/gelap">
+ <svg class="moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>
+ <svg class="sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>
+</button>
+{% endmacro %}
 {% if current_user.is_authenticated %}
 <div id="app">
  <aside id="rail">
-  <div class="logo">TRADECORP CRM<small>{{ ROLES[current_user.role] }}{% if current_user.region %} · {{ current_user.region }}{% elif current_user.team %} · {{ current_user.team }}{% endif %}</small></div>
-  <nav id="nav">
-   {% for ep, label in NAV %}<a href="{{ url_for(ep) }}" class="{{ 'on' if request.endpoint == ep }}">{{ label }}</a>{% endfor %}
-   <a href="{{ url_for('chat.home') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('chat.') }}">Chat tim {% if CHAT_UNREAD %}<span class="badge">{{ CHAT_UNREAD }}</span>{% endif %}</a>
-   <a href="{{ url_for('auth.notifications') }}" class="{{ 'on' if request.endpoint == 'auth.notifications' }}">Notifikasi {% if BELL %}<span class="badge">{{ BELL }}</span>{% endif %}</a>
-   {% if current_user.role == 'rm' %}<a href="{{ url_for('admin.holidays') }}" class="{{ 'on' if request.endpoint == 'admin.holidays' }}">Hari libur</a>{% endif %}
-  </nav>
+  <div class="logo"><span class="mark" aria-hidden="true">TC</span><span>TRADECORP CRM<small>{{ ROLES[current_user.role] }}{% if current_user.region %} · {{ current_user.region }}{% elif current_user.team %} · {{ current_user.team }}{% endif %}</small></span></div>
+  <div id="nav">
+   {% for group, items in NAV_GROUPS %}<nav aria-label="{{ group }}"><div class="grp">{{ group }}</div>
+    {% for ep, label, badge in items %}<a href="{{ url_for(ep) }}" class="{{ 'on' if NAV_ON == ep }}" {% if NAV_ON == ep %}aria-current="page"{% endif %}>
+     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ NAV_ICON[ep] }}"/></svg><span>{{ label }}</span>{% if badge %}<span class="badge">{{ badge }}</span>{% endif %}</a>{% endfor %}
+   </nav>{% endfor %}
+  </div>
   <div class="who">
    <b>{{ current_user.name }}</b>
    <a href="{{ url_for('auth.password') }}" style="color:var(--rail-ink);font-size:12px">Ganti password</a>
    <form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>Keluar</button></form>
   </div>
  </aside>
- <main>
-  {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat if cat in ('ok','bad','warn') else 'ok' }}">{{ m }}</div>{% endfor %}{% endwith %}
-  {% block main %}{% endblock %}
- </main>
+ <div id="page">
+  <header id="topbar">
+   <nav class="crumb" aria-label="Breadcrumb">{% if CRUMB %}<span>{{ CRUMB[0] }}</span><span aria-hidden="true">›</span><a href="{{ url_for(CRUMB[1][0]) }}" {% if NAV_ON == request.endpoint %}aria-current="page"{% endif %}>{{ CRUMB[1][1] }}</a>{% endif %}</nav>
+   <form class="search" method="get" action="{{ url_for('enquiries.index') }}" role="search">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></svg>
+    <input type="hidden" name="status" value="all">
+    <input name="q" id="gsearch" placeholder="Cari nomor ENQ, pelanggan, produk" aria-label="Cari nomor ENQ, pelanggan, produk">
+    <kbd translate="no">Ctrl K</kbd>
+   </form>
+   {{ toggles() }}
+   {% if current_user.role in ('sales','rm','admin') %}<a class="b" href="{{ url_for('enquiries.new') }}">+ Catat enquiry</a>{% endif %}
+  </header>
+  <main>
+   {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}<div class="flash {{ cat if cat in ('ok','bad','warn') else 'ok' }}">{{ m }}</div>{% endfor %}{% endwith %}
+   {% block main %}{% endblock %}
+  </main>
+ </div>
 </div>
 {% else %}
+<div class="bare-tools">{{ toggles() }}</div>
 {% block bare %}{% endblock %}
 {% endif %}
+<script src="{{ url_for('static', filename='i18n.js') }}"></script>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

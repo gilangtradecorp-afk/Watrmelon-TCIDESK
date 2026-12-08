@@ -63,6 +63,21 @@ def test_all_pages(app):
         assert r.status_code == 302
 
 
+def test_nav_groups(app):
+    c = app.test_client()
+    login(c, "gil")
+    html = c.get("/region").get_data(as_text=True)
+    for s in ('aria-label="Pengaturan"', "Hari libur", 'data-lang="en"', "data-theme-toggle", 'id="gsearch"'):
+        assert s in html, s
+    with app.app_context():
+        eid = Enquiry.query.filter_by(region="SBY").first().id
+    html = c.get(f"/enquiry/{eid}").get_data(as_text=True)
+    assert '<a href="/enquiry/" class="on"' in html  # detail menandai menu Enquiry + breadcrumb
+    login(c, "drafter")
+    html = c.get("/hub/").get_data(as_text=True)
+    assert 'aria-label="Pengaturan"' not in html and "Antrean tim" in html
+
+
 def test_scope(app):
     c = app.test_client()
     login(c, "adi")

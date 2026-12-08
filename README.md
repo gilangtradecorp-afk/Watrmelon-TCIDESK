@@ -85,6 +85,27 @@ sama dengan CRM, layout 1–5 muat di halaman, draft tidak bisa dicetak, simpan 
 Belum diuji: hasil cetak PDF dari dalam CRM (kode cetaknya sama dengan studio mandiri yang sudah diuji),
 dan upgrade database produksi yang sebenarnya.
 
+## Navigasi, bahasa dan tema, 8 Des 2026
+
+Desain acuan: https://claude.ai/artifact/11UCmaH2zvwNtodpByT8Jw
+
+- Menu kiri dikelompokkan: Kerja, Penjualan, Tim, Pengaturan, dengan ikon. Chat tim, Notifikasi dan
+  Hari libur sekarang ada di dalam grupnya. Halaman turunan (detail enquiry, buat penawaran) tetap
+  menyorot menu induknya. Kode: `_nav()` dan `NAV_ICON` di `crm/filters.py`.
+- Bar atas di semua halaman: breadcrumb, cari enquiry (Ctrl K, mencari di semua status),
+  tombol ID/EN, tombol tema terang/gelap, "+ Catat enquiry".
+- Tema: pilihan disimpan di browser (localStorage). Tanpa pilihan, ikut pengaturan Windows.
+- Bahasa: teks di template tetap Bahasa Indonesia. Saat EN dipilih, `crm/static/i18n.js`
+  menerjemahkan teks layar lewat kamus. Kalau menambah teks baru di template, tambahkan juga
+  terjemahannya di kamus `D` (atau pola di `P` kalau ada angka). Nilai yang dikirim form tidak ikut
+  diterjemahkan, jadi data di database tetap sama.
+- Batasan: isi dari database (pesan chat, log aktivitas, pengingat SLA, nama pelanggan) dan dokumen
+  penawaran tetap dalam bahasa aslinya. Teks yang belum ada di kamus tetap tampil dalam Bahasa.
+
+Dites: `pytest` (7 lulus, termasuk tes baru menu per peran), dan di browser sebagai RM: EN/ID,
+terang/gelap, daftar dan detail enquiry, lebar HP. Belum dites di browser: peran sales, manajemen,
+support, admin dan halaman login (hanya lewat tes otomatis).
+
 ## Produksi (PC Surabaya)
 
 Sebelum memasang versi ini: salin dulu folder `instance/` (backup), lalu restart service. Kolom baru ditambahkan
